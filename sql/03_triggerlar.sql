@@ -1,44 +1,43 @@
 -- ====================================================================
--- PROJE: İkinci El Araç Ekspertiz Veritabanı Sistemi
+-- PROJE: İkinci El Araç Ekspertiz Veritabanı Sistemi (SQL Server / T-SQL)
 -- DOSYA: 03_triggerlar.sql
--- AÇIKLAMA: Kilometre (KM) Doğrulama ve Sahtekarlık Önleme Trigger'ları
+-- AÇIKLAMA: Kilometre (KM) Doğrulama ve Sahtekarlık Önleme Trigger'ı
 -- ====================================================================
 
--- 1. Fonksiyon: Araç Kilometre Kontrolü ve Güncellemesi
--- Açıklama: Yeni bir ekspertiz raporu girildiğinde, girilen kilometrenin 
--- aracın mevcut kilometresinden düşük olup olmadığını kontrol eder.
--- Eğer düşükse işlem hata döndürür (KM düşürme engellenir). 
--- Eğer geçerliyse aracın güncel kilometresini otomatik günceller.
-CREATE OR REPLACE FUNCTION fn_km_kontrol_ve_guncelle()
-RETURNS TRIGGER AS $$
-DECLARE
-    mevcut_arac_km INT;
+USE arac_ekspertiz_db;
+GO
+
+-- SQL Server'da BEFORE INSERT olmadığı için AFTER INSERT kullanılır.
+-- Yeni rapor eklenirken Girilen KM < Mevcut KM ise ROLLBACK yapılıp hata fırlatılır.
+-- Geçerliyse Araclar tablosundaki MevcutKM otomatik güncellenir.
+CREATE OR ALTER TRIGGER dbo.trg_km_guvenlik_kontrolu
+ON dbo.Raporlar
+AFTER INSERT
+AS
 BEGIN
-    -- İlgili aracın veritabanındaki mevcut kilometresini alıyoruz
-    SELECT MevcutKM INTO mevcut_arac_km
-    FROM Araclar
-    WHERE AracID = NEW.AracID;
+    SET NOCOUNT ON;
 
-    -- Eğer araç için daha önceden bir KM kaydı varsa ve yeni girilen KM daha düşükse
-    IF mevcut_arac_km IS NOT NULL AND NEW.GelisKM < mevcut_arac_km THEN
-        RAISE EXCEPTION 'HATA: Kilometre Manipülasyonu Tespit Edildi! Girilen KM (%), aracın kayıtlı son kilometresinden (%) düşük olamaz.', 
-            NEW.GelisKM, mevcut_arac_km;
-    END IF;
+    -- 1. KM manipülasyonu kontrolü (birden fazla satır eklenmesine de uygundur)
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        INNER JOIN dbo.Araclar a ON a.AracID = i.AracID
+        WHERE i.GelisKM < a.MevcutKM
+    )
+    BEGIN
+        ROLLBACK TRANSACTION;
+        THROW 50001, N'HATA: Kilometre Manipülasyonu Tespit Edildi! Girilen KM, aracın kayıtlı son kilometresinden düşük olamaz.', 1;
+        RETURN;
+    END;
 
-    -- Eğer girilen KM geçerliyse, Araclar tablosundaki MevcutKM değerini güncelliyoruz
-    UPDATE Araclar
-    SET MevcutKM = NEW.GelisKM
-    WHERE AracID = NEW.AracID;
-
-    RETURN NEW;
+    -- 2. Girilen KM geçerliyse aracın güncel KM bilgisini güncelle
+    UPDATE a
+    SET a.MevcutKM = m.EnYuksekKM
+    FROM dbo.Araclar a
+    INNER JOIN (
+        SELECT AracID, MAX(GelisKM) AS EnYuksekKM
+        FROM inserted
+        GROUP BY AracID
+    ) m ON a.AracID = m.AracID;
 END;
-$$ LANGUAGE plpgsql;
-
--- 2. Trigger Tanımlaması
--- Raporlar tablosuna yeni bir ekspertiz kaydı eklenmeden ÖNCE (BEFORE INSERT) tetiklenir.
-DROP TRIGGER IF EXISTS trg_km_guvenlik_kontrolu ON Raporlar;
-
-CREATE TRIGGER trg_km_guvenlik_kontrolu
-BEFORE INSERT ON Raporlar
-FOR EACH ROW
-EXECUTE FUNCTION fn_km_kontrol_ve_guncelle();
+GO

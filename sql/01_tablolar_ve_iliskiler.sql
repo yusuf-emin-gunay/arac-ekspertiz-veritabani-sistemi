@@ -1,79 +1,124 @@
 -- ====================================================================
--- PROJE: İkinci El Araç Ekspertiz Veritabanı Sistemi
--- DDL SCRIPT: Tablolar, Kısıtlar ve 3'lü İlişki
+-- PROJE: İkinci El Araç Ekspertiz Veritabanı Sistemi (SQL Server / T-SQL)
+-- DOSYA: 01_tablolar_ve_iliskiler.sql
+-- AÇIKLAMA: Veritabanı, Tablolar, Kısıtlar ve 3'lü İlişki (MS SQL Server)
 -- ====================================================================
 
--- 1. Musteriler Tablosu
-CREATE TABLE IF NOT EXISTS Musteriler (
-    MusteriID SERIAL PRIMARY KEY,
-    Ad VARCHAR(50) NOT NULL,
-    Soyad VARCHAR(50) NOT NULL,
-    Telefon VARCHAR(15) UNIQUE NOT NULL,
-    Email VARCHAR(100),
-    Adres TEXT
-);
+IF DB_ID(N'arac_ekspertiz_db') IS NULL
+BEGIN
+    CREATE DATABASE arac_ekspertiz_db;
+END;
+GO
 
--- 2. Araclar Tablosu (Musteri ile 1:N İliskili)
-CREATE TABLE IF NOT EXISTS Araclar (
-    AracID SERIAL PRIMARY KEY,
-    MusteriID INT NOT NULL,
-    Plaka VARCHAR(15) UNIQUE NOT NULL,
-    Marka VARCHAR(50) NOT NULL,
-    Model VARCHAR(50) NOT NULL,
-    ModelYili INT CHECK (ModelYili >= 1990),
-    YakitTuru VARCHAR(20),
-    VitesTuru VARCHAR(20),
-    MevcutKM INT DEFAULT 0 CHECK (MevcutKM >= 0),
-    CONSTRAINT fk_arac_musteri FOREIGN KEY (MusteriID) REFERENCES Musteriler(MusteriID) ON DELETE CASCADE
-);
+USE arac_ekspertiz_db;
+GO
+
+-- 1. Musteriler Tablosu
+IF OBJECT_ID(N'dbo.Musteriler', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Musteriler (
+        MusteriID INT IDENTITY(1,1) PRIMARY KEY,
+        Ad NVARCHAR(50) NOT NULL,
+        Soyad NVARCHAR(50) NOT NULL,
+        Telefon VARCHAR(15) NOT NULL UNIQUE,
+        Email NVARCHAR(100) NULL,
+        Adres NVARCHAR(MAX) NULL
+    );
+END;
+GO
+
+-- 2. Araclar Tablosu (Musteri ile 1:N İlişkili)
+IF OBJECT_ID(N'dbo.Araclar', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Araclar (
+        AracID INT IDENTITY(1,1) PRIMARY KEY,
+        MusteriID INT NOT NULL,
+        Plaka NVARCHAR(15) NOT NULL UNIQUE,
+        Marka NVARCHAR(50) NOT NULL,
+        Model NVARCHAR(50) NOT NULL,
+        ModelYili INT NULL CHECK (ModelYili >= 1990),
+        YakitTuru NVARCHAR(20) NULL,
+        VitesTuru NVARCHAR(20) NULL,
+        MevcutKM INT NOT NULL DEFAULT 0 CHECK (MevcutKM >= 0),
+        CONSTRAINT fk_arac_musteri FOREIGN KEY (MusteriID)
+            REFERENCES dbo.Musteriler(MusteriID) ON DELETE CASCADE
+    );
+END;
+GO
 
 -- 3. Paketler Tablosu (Sabit Hizmet Paketleri)
-CREATE TABLE IF NOT EXISTS Paketler (
-    PaketID SERIAL PRIMARY KEY,
-    PaketAdi VARCHAR(50) NOT NULL,
-    Ucret NUMERIC(10,2) NOT NULL CHECK (Ucret >= 0),
-    Aciklama VARCHAR(200)
-);
+IF OBJECT_ID(N'dbo.Paketler', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Paketler (
+        PaketID INT IDENTITY(1,1) PRIMARY KEY,
+        PaketAdi NVARCHAR(50) NOT NULL,
+        Ucret DECIMAL(10,2) NOT NULL CHECK (Ucret >= 0),
+        Aciklama NVARCHAR(200) NULL
+    );
+END;
+GO
 
 -- 4. Parcalar Tablosu (Kontrol Noktaları Kataloğu)
-CREATE TABLE IF NOT EXISTS Parcalar (
-    ParcaID SERIAL PRIMARY KEY,
-    ParcaAdi VARCHAR(50) NOT NULL,
-    Kategori VARCHAR(30) NOT NULL -- 'Kaporta', 'Mekanik', 'Elektronik'
-);
+IF OBJECT_ID(N'dbo.Parcalar', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Parcalar (
+        ParcaID INT IDENTITY(1,1) PRIMARY KEY,
+        ParcaAdi NVARCHAR(50) NOT NULL,
+        Kategori NVARCHAR(30) NOT NULL -- 'Kaporta', 'Mekanik', 'Elektronik'
+    );
+END;
+GO
 
 -- 5. Teknisyenler Tablosu (Ekspertizi Yapan Ustalar)
-CREATE TABLE IF NOT EXISTS Teknisyenler (
-    TeknisyenID SERIAL PRIMARY KEY,
-    Ad VARCHAR(50) NOT NULL,
-    Soyad VARCHAR(50) NOT NULL,
-    UzmanlikAlani VARCHAR(50) NOT NULL -- 'Kaporta-Boya', 'Motor-Mekanik'
-);
+IF OBJECT_ID(N'dbo.Teknisyenler', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Teknisyenler (
+        TeknisyenID INT IDENTITY(1,1) PRIMARY KEY,
+        Ad NVARCHAR(50) NOT NULL,
+        Soyad NVARCHAR(50) NOT NULL,
+        UzmanlikAlani NVARCHAR(50) NOT NULL -- 'Kaporta-Boya', 'Motor-Mekanik', 'Elektronik'
+    );
+END;
+GO
 
 -- 6. Raporlar Tablosu (Ana Ekspertiz Süreci)
-CREATE TABLE IF NOT EXISTS Raporlar (
-    RaporID SERIAL PRIMARY KEY,
-    AracID INT NOT NULL,
-    PaketID INT NOT NULL,
-    GelisKM INT NOT NULL CHECK (GelisKM >= 0),
-    Tarih TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    ToplamTutar NUMERIC(10,2) NOT NULL CHECK (ToplamTutar >= 0),
-    GenelNot TEXT,
-    CONSTRAINT fk_rapor_arac FOREIGN KEY (AracID) REFERENCES Araclar(AracID),
-    CONSTRAINT fk_rapor_paket FOREIGN KEY (PaketID) REFERENCES Paketler(PaketID)
-);
+-- Not: AracID üzerinde ON DELETE CASCADE yoktur; raporu olan araç silinemez.
+IF OBJECT_ID(N'dbo.Raporlar', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Raporlar (
+        RaporID INT IDENTITY(1,1) PRIMARY KEY,
+        AracID INT NOT NULL,
+        PaketID INT NOT NULL,
+        GelisKM INT NOT NULL CHECK (GelisKM >= 0),
+        Tarih DATETIME2 NOT NULL DEFAULT GETDATE(),
+        ToplamTutar DECIMAL(10,2) NOT NULL CHECK (ToplamTutar >= 0),
+        GenelNot NVARCHAR(MAX) NULL,
+        CONSTRAINT fk_rapor_arac FOREIGN KEY (AracID)
+            REFERENCES dbo.Araclar(AracID),
+        CONSTRAINT fk_rapor_paket FOREIGN KEY (PaketID)
+            REFERENCES dbo.Paketler(PaketID)
+    );
+END;
+GO
 
 -- 7. RaporDetay Tablosu (3'LÜ İLİŞKİ: Rapor + Parca + Teknisyen)
-CREATE TABLE IF NOT EXISTS RaporDetay (
-    DetayID SERIAL PRIMARY KEY,
-    RaporID INT NOT NULL,
-    ParcaID INT NOT NULL,
-    TeknisyenID INT NOT NULL,
-    Durum VARCHAR(30) NOT NULL, -- 'Orijinal', 'Boyali', 'Degisen'
-    BoyaMikron INT CHECK (BoyaMikron >= 0),
-    UstaNotu VARCHAR(200),
-    CONSTRAINT fk_detay_rapor FOREIGN KEY (RaporID) REFERENCES Raporlar(RaporID) ON DELETE CASCADE,
-    CONSTRAINT fk_detay_parca FOREIGN KEY (ParcaID) REFERENCES Parcalar(ParcaID),
-    CONSTRAINT fk_detay_teknisyen FOREIGN KEY (TeknisyenID) REFERENCES Teknisyenler(TeknisyenID),
-    CONSTRAINT uq_rapor_parca UNIQUE (RaporID, ParcaID)
-);
+IF OBJECT_ID(N'dbo.RaporDetay', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RaporDetay (
+        DetayID INT IDENTITY(1,1) PRIMARY KEY,
+        RaporID INT NOT NULL,
+        ParcaID INT NOT NULL,
+        TeknisyenID INT NOT NULL,
+        Durum NVARCHAR(30) NOT NULL, -- 'Orijinal', 'Boyali', 'Degisen'
+        BoyaMikron INT NULL CHECK (BoyaMikron >= 0),
+        UstaNotu NVARCHAR(200) NULL,
+        CONSTRAINT fk_detay_rapor FOREIGN KEY (RaporID)
+            REFERENCES dbo.Raporlar(RaporID) ON DELETE CASCADE,
+        CONSTRAINT fk_detay_parca FOREIGN KEY (ParcaID)
+            REFERENCES dbo.Parcalar(ParcaID),
+        CONSTRAINT fk_detay_teknisyen FOREIGN KEY (TeknisyenID)
+            REFERENCES dbo.Teknisyenler(TeknisyenID),
+        CONSTRAINT uq_rapor_parca UNIQUE (RaporID, ParcaID)
+    );
+END;
+GO

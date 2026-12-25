@@ -1,35 +1,40 @@
 -- ====================================================================
--- PROJE: İkinci El Araç Ekspertiz Veritabanı Sistemi
+-- PROJE: İkinci El Araç Ekspertiz Veritabanı Sistemi (SQL Server / T-SQL)
 -- DOSYA: 06_arsivleme.sql
 -- AÇIKLAMA: Silinen Araçların Denetim ve Arşiv Logu (Audit Trigger)
 -- ====================================================================
 
+USE arac_ekspertiz_db;
+GO
+
 -- 1. Arşiv Tablosu
-CREATE TABLE IF NOT EXISTS SilinenAraclarArsivi (
-    ArsivID SERIAL PRIMARY KEY,
-    EskiAracID INT,
-    Plaka VARCHAR(15),
-    Marka VARCHAR(50),
-    Model VARCHAR(50),
-    SonKM INT,
-    SilinmeTarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    SilenKullanici VARCHAR(50) DEFAULT CURRENT_USER
-);
-
--- 2. Arşivleme Fonksiyonu
-CREATE OR REPLACE FUNCTION fn_arac_silme_arsivle()
-RETURNS TRIGGER AS $$
+IF OBJECT_ID(N'dbo.SilinenAraclarArsivi', N'U') IS NULL
 BEGIN
-    INSERT INTO SilinenAraclarArsivi (EskiAracID, Plaka, Marka, Model, SonKM)
-    VALUES (OLD.AracID, OLD.Plaka, OLD.Marka, OLD.Model, OLD.MevcutKM);
-    RETURN OLD;
+    CREATE TABLE dbo.SilinenAraclarArsivi (
+        ArsivID INT IDENTITY(1,1) PRIMARY KEY,
+        EskiAracID INT NOT NULL,
+        Plaka NVARCHAR(15) NOT NULL,
+        Marka NVARCHAR(50) NOT NULL,
+        Model NVARCHAR(50) NOT NULL,
+        SonKM INT NULL,
+        SilinmeTarihi DATETIME2 NOT NULL DEFAULT GETDATE(),
+        SilenKullanici NVARCHAR(128) NOT NULL DEFAULT SUSER_SNAME()
+    );
 END;
-$$ LANGUAGE plpgsql;
+GO
 
--- 3. Arşivleme Trigger'ı (BEFORE DELETE)
-DROP TRIGGER IF EXISTS trg_arac_silme_arsivle ON Araclar;
+-- 2. Arşivleme Trigger'ı (AFTER DELETE)
+-- Raporu olan araçlar FK kısıtı nedeniyle silinemeyeceğinden yalnızca
+-- gerçekten silinen araçlar Arşiv tablosuna yedeklenir.
+CREATE OR ALTER TRIGGER dbo.trg_arac_silme_arsivle
+ON dbo.Araclar
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
 
-CREATE TRIGGER trg_arac_silme_arsivle
-BEFORE DELETE ON Araclar
-FOR EACH ROW
-EXECUTE FUNCTION fn_arac_silme_arsivle();
+    INSERT INTO dbo.SilinenAraclarArsivi (EskiAracID, Plaka, Marka, Model, SonKM)
+    SELECT d.AracID, d.Plaka, d.Marka, d.Model, d.MevcutKM
+    FROM deleted d;
+END;
+GO
