@@ -64,7 +64,8 @@ BEGIN
     CREATE TABLE dbo.Parcalar (
         ParcaID INT IDENTITY(1,1) PRIMARY KEY,
         ParcaAdi NVARCHAR(50) NOT NULL,
-        Kategori NVARCHAR(30) NOT NULL -- 'Kaporta', 'Mekanik', 'Elektronik'
+        Kategori NVARCHAR(30) NOT NULL
+            CONSTRAINT chk_parca_kategori CHECK (Kategori IN (N'Kaporta', N'Mekanik', N'Elektronik'))
     );
 END;
 GO
@@ -109,7 +110,8 @@ BEGIN
         RaporID INT NOT NULL,
         ParcaID INT NOT NULL,
         TeknisyenID INT NOT NULL,
-        Durum NVARCHAR(30) NOT NULL, -- 'Orijinal', 'Boyali', 'Degisen'
+        Durum NVARCHAR(30) NOT NULL
+            CONSTRAINT chk_rapor_detay_durum CHECK (Durum IN (N'Orijinal', N'Boyali', N'Degisen')),
         BoyaMikron INT NULL CHECK (BoyaMikron >= 0),
         UstaNotu NVARCHAR(200) NULL,
         CONSTRAINT fk_detay_rapor FOREIGN KEY (RaporID)
