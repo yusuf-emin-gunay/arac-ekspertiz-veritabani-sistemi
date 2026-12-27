@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 
-// =====================================================================
+
 // 1. BÖLÜM: UYGULAMAYI VE VERİTABANI BAĞLANTISINI HAZIRLAMA
-// =====================================================================
+
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
@@ -29,9 +29,9 @@ static async Task SqlDosyasiCalistir(SqlConnection conn, string sqlMetni)
 }
 
 
-// =====================================================================
+
 // 2. BÖLÜM: BAĞLANTI TESTİ VE SQL KURULUM YARDIMCISI
-// =====================================================================
+
 
 // Veritabanı bağlantısı çalışıyor mu kontrol eder
 app.MapGet("/api/durum", async () =>
@@ -102,9 +102,9 @@ app.MapPost("/api/kurulum", async () =>
 });
 
 
-// =====================================================================
+
 // 3. BÖLÜM: TEMEL TABLOLAR (01_tablolar_ve_iliskiler.sql & 02_ornek_veriler.sql)
-// =====================================================================
+
 
 // Müşterileri listele
 app.MapGet("/api/musteriler", async () =>
@@ -294,9 +294,9 @@ app.MapGet("/api/sabit-veriler", async () =>
 });
 
 
-// =====================================================================
+
 // 4. BÖLÜM: VIEW KULLANIMI (04_views.sql)
-// =====================================================================
+
 
 // 1. View: vw_ekspertiz_rapor_ozeti
 app.MapGet("/api/rapor-ozeti", async () =>
@@ -367,9 +367,9 @@ app.MapGet("/api/rapor-karne/{raporId:int}", async (int raporId) =>
 });
 
 
-// =====================================================================
+
 // 5. BÖLÜM: PROSEDÜRLER & KM TRIGGER KONTROLÜ (03_triggerlar.sql & 05_prosedurler.sql)
-// =====================================================================
+
 
 // 1. Prosedür: Yeni ekspertiz raporu oluştur (sp_yeni_ekspertiz_kaydi)
 app.MapPost("/api/raporlar", async (RaporIstek veri) =>
@@ -439,9 +439,9 @@ app.MapPost("/api/rapor-detay", async (RaporDetayIstek veri) =>
 });
 
 
-// =====================================================================
+
 // 6. BÖLÜM: TRANSACTION YÖNETİMİ (COMMIT / ROLLBACK) (08_transaction_senaryolari.sql)
-// =====================================================================
+
 
 // Tek bir transaction içinde hem yeni rapor hem de 2 parça incelemesi ekler.
 // Herhangi bir adımda hata olursa (ör. düşük KM veya aynı parçanın 2 kez seçilmesi)
@@ -538,9 +538,9 @@ app.MapPost("/api/rapor-transaction", async (TransactionRaporIstek veri) =>
 });
 
 
-// =====================================================================
+
 // 7. BÖLÜM: SİLME VE OTOMATİK ARŞİV TRIGGER'I (06_arsivleme.sql)
-// =====================================================================
+
 
 // Aracı sil (Silindiği anda trg_arac_silme_arsivle trigger'ı kaydı otomatik SilinenAraclarArsivi'ne yedekler)
 app.MapDelete("/api/araclar/{id:int}", async (int id) =>
@@ -597,9 +597,9 @@ app.MapGet("/api/arsiv", async () =>
 });
 
 
-// =====================================================================
+
 // 8. BÖLÜM: SUNUCUYU BAŞLATMA VE İSTEK MODELLERİ (DTO)
-// =====================================================================
+
 app.Run();
 
 // Ön yüzden (HTML formundan) gelen JSON verilerini karşılayan sade veri kalıpları:
