@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>İkinci El Araç Ekspertiz Veritabanı Sistemi</title>
+    <!-- Hazır ve sade tasarım için Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f5f7fa; }
+        .table-wrapper { overflow-x: auto; max-inline-size: 100%; }
+        .table-wrapper thead { position: sticky; inset-block-start: 0; z-index: 1; }
+        /* Seçili sekmeyi sadece renkle değil alt çizgi şekliyle de belirtiyoruz */
+        .nav-tabs .nav-link[aria-selected="true"] {
+            font-weight: 600;
+            border-bottom: 3px solid #0d6efd;
+        }
+        label { font-weight: 500; margin-block-end: 0.25rem; }
+    </style>
+</head>
+<body>
+
+    <!-- ÜST BİLGİ ÇUBUĞU -->
+    <nav class="navbar navbar-dark bg-dark shadow-sm mb-4">
+        <div class="container">
+            <span class="navbar-brand mb-0 h5">Araç Ekspertiz Veritabanı Sistemi (ASP.NET Minimal API + SQL Server)</span>
+            <div class="d-flex align-items-center gap-2">
+                <span id="dbDurumRozeti" class="badge bg-secondary">Kontrol ediliyor...</span>
+                <button type="button" id="btnSqlKurulum" class="btn btn-sm btn-outline-warning">
+                    SQL Dosyalarını (01-06) Yükle
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container pb-5">
+
+        <!-- BİLDİRİM VE TRIGGER UYARI KUTUSU -->
+        <div id="bildirimKutusu" role="status" aria-live="polite" class="mb-3"></div>
+
+        <!-- SEKMELER -->
+        <ul class="nav nav-tabs mb-4" id="anaSekmeler" role="tablist" aria-label="Proje Bölümleri">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="raporlar-tab" data-bs-toggle="tab" data-bs-target="#sekme-raporlar"
+                        type="button" role="tab" aria-selected="true">
+                    1. Ekspertiz Raporları &amp; 3'lü İlişki Karnesi
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="araclar-tab" data-bs-toggle="tab" data-bs-target="#sekme-araclar"
+                        type="button" role="tab" aria-selected="false">
+                    2. Müşteriler &amp; Araçlar
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="arsiv-tab" data-bs-toggle="tab" data-bs-target="#sekme-arsiv"
+                        type="button" role="tab" aria-selected="false">
+                    3. Silinen Araçlar Arşivi (Audit Trigger)
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="transaction-tab" data-bs-toggle="tab" data-bs-target="#sekme-transaction"
+                        type="button" role="tab" aria-selected="false">
+                    4. Transaction Testi (COMMIT / ROLLBACK)
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+
+            <!-- ================================================================== -->
+            <!-- SEKME 1: RAPORLAR, PROSEDÜRLER, KM TRIGGER VE VIEW'LAR              -->
+            <!-- ================================================================== -->
+            <div class="tab-pane fade show active" id="sekme-raporlar" role="tabpanel" aria-labelledby="raporlar-tab">
+                <div class="row g-4">
+
+                    <!-- SOL: YENİ RAPOR OLUŞTURMA (sp_yeni_ekspertiz_kaydi + trg_km_guvenlik_kontrolu) -->
+                    <div class="col-lg-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-primary text-white">
+                                <h2 class="h6 mb-0" id="formRaporBaslik">Yeni Ekspertiz Raporu Başlat</h2>
+                                <small>Prosedür: <code class="text-white">sp_yeni_ekspertiz_kaydi</code> | Trigger: <code class="text-white">trg_km_guvenlik_kontrolu</code></small>
+                            </div>
+                            <div class="card-body">
+                                <form id="formYeniRapor" aria-labelledby="formRaporBaslik" method="post" action="/api/raporlar">
+                                    <div class="mb-3">
+                                        <label for="raporAracId">Araç Seçiniz *</label>
+                                        <select id="raporAracId" name="aracId" class="form-select" required></select>
+                                        <div class="form-text">İpucu: Kayıtlı KM'den düşük değer girerseniz KM Trigger'ı hata fırlatır.</div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="raporPaketId">Ekspertiz Paketi *</label>
+                                        <select id="raporPaketId" name="paketId" class="form-select" required></select>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="raporGelisKm">Servise Geliş KM *</label>
+                                        <input type="number" id="raporGelisKm" name="gelisKm" class="form-control" min="0" required>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="raporTutar">Toplam Tutar (TL) *</label>
+                                        <input type="number" id="raporTutar" name="toplamTutar" class="form-control" min="0" step="0.01" required>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label for="raporGenelNot">Genel Değerlendirme Notu</label>
+                                        <textarea id="raporGenelNot" name="genelNot" class="form-control" rows="2"></textarea>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary w-100">Raporu Kaydet</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SAĞ: RAPOR ÖZETİ VIEW TABLOSU (vw_ekspertiz_rapor_ozeti) -->
+                    <div class="col-lg-8">
+                        <div class="card shadow-sm mb-4">
+                            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h2 class="h6 mb-0" id="ozetTabloBaslik">Genel Ekspertiz Rapor Özeti</h2>
+                                    <small class="text-muted">Kaynak View: <code>vw_ekspertiz_rapor_ozeti</code></small>
+                                </div>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="ozetTabloBaslik">
+                                    <table class="table table-hover table-striped mb-0 align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th scope="col">No</th>
+                                                <th scope="col">Tarih</th>
+                                                <th scope="col">Plaka &amp; Araç</th>
+                                                <th scope="col">Müşteri</th>
+                                                <th scope="col">Geliş KM</th>
+                                                <th scope="col">Paket / Tutar</th>
+                                                <th scope="col">İşlem</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tabloRaporOzeti"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ALT BÖLÜM: SEÇİLİ RAPORUN 3'LÜ İLİŞKİ KARNESİ (vw_arac_ekspertiz_detayli_karne) -->
+                        <div id="karneBolumu" class="card shadow-sm border-info" hidden>
+                            <div class="card-header bg-info bg-opacity-10 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h3 class="h6 mb-0" id="karneBaslik">Seçili Raporun Parça Karnesi (3'lü İlişki)</h3>
+                                    <small class="text-muted">View: <code>vw_arac_ekspertiz_detayli_karne</code> | Prosedür: <code>sp_parca_ekspertiz_isle</code></small>
+                                </div>
+                                <span id="seciliRaporEtiketi" class="badge bg-info text-dark"></span>
+                            </div>
+                            <div class="card-body">
+                                <!-- 3'lü İlişki Ekleme Formu (Rapor + Parça + Teknisyen) -->
+                                <form id="formParcaDetay" aria-labelledby="karneBaslik" method="post" action="/api/rapor-detay" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+                                    <input type="hidden" id="detayRaporId" name="raporId">
+                                    <div class="col-md-3">
+                                        <label for="detayParcaId">İncelenen Parça *</label>
+                                        <select id="detayParcaId" name="parcaId" class="form-select form-select-sm" required></select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="detayTeknisyenId">İnceleyen Usta *</label>
+                                        <select id="detayTeknisyenId" name="teknisyenId" class="form-select form-select-sm" required></select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label for="detayDurum">Durum *</label>
+                                        <select id="detayDurum" name="durum" class="form-select form-select-sm" required>
+                                            <option value="Orijinal">Orijinal</option>
+                                            <option value="Boyali">Boyali</option>
+                                            <option value="Degisen">Degisen</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label for="detayMikron">Mikron *</label>
+                                        <input type="number" id="detayMikron" name="boyaMikron" class="form-control form-control-sm" value="110" min="0" required>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <button type="submit" class="btn btn-sm btn-success w-100">Parça Ekle</button>
+                                    </div>
+                                    <div class="col-12 mt-2">
+                                        <label for="detayUstaNotu">Usta İnceleme Notu</label>
+                                        <input type="text" id="detayUstaNotu" name="ustaNotu" class="form-control form-control-sm" maxlength="200">
+                                    </div>
+                                </form>
+
+                                <!-- Karne Tablosu -->
+                                <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="karneBaslik">
+                                    <table class="table table-sm table-bordered mb-0 align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th scope="col">Parça Adı</th>
+                                                <th scope="col">Kategori</th>
+                                                <th scope="col">Durum</th>
+                                                <th scope="col">Boya Mikron</th>
+                                                <th scope="col">İnceleyen Usta</th>
+                                                <th scope="col">Usta Notu</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tabloRaporKarne"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================================================================== -->
+            <!-- SEKME 2: MÜŞTERİLER VE ARAÇLAR (01 & 02 SQL)                       -->
+            <!-- ================================================================== -->
+            <div class="tab-pane fade" id="sekme-araclar" role="tabpanel" aria-labelledby="araclar-tab">
+                <div class="row g-4 mb-4">
+
+                    <!-- YENİ MÜŞTERİ FORMU -->
+                    <div class="col-md-5">
+                        <div class="card shadow-sm h-100">
+                            <div class="card-header bg-secondary text-white">
+                                <h2 class="h6 mb-0" id="formMusteriBaslik">Yeni Müşteri Ekle</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="formYeniMusteri" aria-labelledby="formMusteriBaslik" method="post" action="/api/musteriler">
+                                    <div class="row g-2">
+                                        <div class="col-6 mb-2">
+                                            <label for="musAd">Ad *</label>
+                                            <input type="text" id="musAd" name="ad" class="form-control" autocomplete="given-name" required>
+                                        </div>
+                                        <div class="col-6 mb-2">
+                                            <label for="musSoyad">Soyad *</label>
+                                            <input type="text" id="musSoyad" name="soyad" class="form-control" autocomplete="family-name" required>
+                                        </div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="musTelefon">Telefon (Benzersiz / UNIQUE) *</label>
+                                        <input type="tel" id="musTelefon" name="telefon" class="form-control" inputmode="numeric" autocomplete="tel" maxlength="15" required>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="musEmail">E-Posta</label>
+                                        <input type="email" id="musEmail" name="email" class="form-control" autocomplete="email" autocorrect="off" autocapitalize="none">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="musAdres">Adres</label>
+                                        <textarea id="musAdres" name="adres" class="form-control" rows="2" autocomplete="street-address"></textarea>
+                                    </div>
+                                    <input type="hidden" id="duzenlenenMusteriId" value="">
+                                    <div class="d-flex gap-2">
+                                        <button type="submit" id="btnMusteriKaydet" class="btn btn-secondary w-100">Müşteriyi Kaydet</button>
+                                        <button type="button" id="btnMusteriIptal" class="btn btn-outline-secondary" hidden>Vazgeç</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- YENİ ARAÇ FORMU -->
+                    <div class="col-md-7">
+                        <div class="card shadow-sm h-100">
+                            <div class="card-header bg-dark text-white">
+                                <h2 class="h6 mb-0" id="formAracBaslik">Yeni Araç Ekle (Müşteri ile 1:N İlişkili)</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="formYeniArac" aria-labelledby="formAracBaslik" method="post" action="/api/araclar">
+                                    <div class="row g-2">
+                                        <div class="col-md-6 mb-2">
+                                            <label for="aracMusteriId">Araç Sahibi (Müşteri) *</label>
+                                            <select id="aracMusteriId" name="musteriId" class="form-select" required></select>
+                                        </div>
+                                        <div class="col-md-6 mb-2">
+                                            <label for="aracPlaka">Plaka (UNIQUE) *</label>
+                                            <input type="text" id="aracPlaka" name="plaka" class="form-control" autocorrect="off" maxlength="15" required>
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <label for="aracMarka">Marka *</label>
+                                            <input type="text" id="aracMarka" name="marka" class="form-control" required>
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <label for="aracModel">Model *</label>
+                                            <input type="text" id="aracModel" name="model" class="form-control" required>
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <label for="aracYil">Model Yılı (&gt;= 1990) *</label>
+                                            <input type="number" id="aracYil" name="modelYili" class="form-control" min="1990" max="2030" value="2020" required>
+                                        </div>
+                                        <div class="col-md-4 mb-3">
+                                            <label for="aracYakit">Yakıt Türü *</label>
+                                            <select id="aracYakit" name="yakitTuru" class="form-select" required>
+                                                <option value="Benzin">Benzin</option>
+                                                <option value="Dizel">Dizel</option>
+                                                <option value="LPG">LPG</option>
+                                                <option value="Hibrit">Hibrit</option>
+                                                <option value="Elektrik">Elektrik</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 mb-3">
+                                            <label for="aracVites">Vites Türü *</label>
+                                            <select id="aracVites" name="vitesTuru" class="form-select" required>
+                                                <option value="Otomatik">Otomatik</option>
+                                                <option value="Manuel">Manuel</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 mb-3">
+                                            <label for="aracKm">Mevcut KM *</label>
+                                            <input type="number" id="aracKm" name="mevcutKm" class="form-control" min="0" value="50000" required>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-dark w-100">Aracı Kaydet</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- ARAÇLAR TABLOSU -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-white">
+                        <h3 class="h6 mb-0" id="aracTabloBaslik">Kayıtlı Araçlar Listesi</h3>
+                        <small class="text-muted">Raporu olmayan bir aracı sildiğinizde <code>trg_arac_silme_arsivle</code> trigger'ı kaydı otomatik 3. sekmedeki Arşiv tablosuna yedekler.</small>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="aracTabloBaslik">
+                            <table class="table table-striped table-hover mb-0 align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">ID</th>
+                                        <th scope="col">Plaka</th>
+                                        <th scope="col">Marka &amp; Model</th>
+                                        <th scope="col">Yıl</th>
+                                        <th scope="col">Yakıt / Vites</th>
+                                        <th scope="col">Güncel KM</th>
+                                        <th scope="col">Müşteri</th>
+                                        <th scope="col">İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabloAraclar"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MÜŞTERİLER TABLOSU -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-white">
+                        <h3 class="h6 mb-0" id="musteriTabloBaslik">Kayıtlı Müşteriler Listesi</h3>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="musteriTabloBaslik">
+                            <table class="table table-sm table-striped mb-0 align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">ID</th>
+                                        <th scope="col">Ad Soyad</th>
+                                        <th scope="col">Telefon</th>
+                                        <th scope="col">E-Posta</th>
+                                        <th scope="col">Adres</th>
+                                        <th scope="col">İşlem</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabloMusteriler"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================================================================== -->
+            <!-- SEKME 3: SİLİNEN ARAÇLAR ARŞİVİ (06_arsivleme.sql)                 -->
+            <!-- ================================================================== -->
+            <div class="tab-pane fade" id="sekme-arsiv" role="tabpanel" aria-labelledby="arsiv-tab">
+                <div class="alert alert-info">
+                    <strong>Denetim (Audit) Trigger Açıklaması:</strong> Bu tabloya uygulama kodundan <code>INSERT</code> yapılmaz!
+                    <code>Araclar</code> tablosundan bir araç silindiği anda SQL Server'daki <code>trg_arac_silme_arsivle</code> (<code>AFTER DELETE</code>) trigger'ı devreye girerek silinen aracın son bilgilerini buraya otomatik kaydeder.
+                </div>
+
+                <div class="card shadow-sm">
+                    <div class="card-header bg-white">
+                        <h2 class="h6 mb-0" id="arsivTabloBaslik">Silinen Araçlar Arşiv Kayıtları (<code>SilinenAraclarArsivi</code>)</h2>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="arsivTabloBaslik">
+                            <table class="table table-striped mb-0 align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">Arşiv ID</th>
+                                        <th scope="col">Eski Araç ID</th>
+                                        <th scope="col">Plaka</th>
+                                        <th scope="col">Marka &amp; Model</th>
+                                        <th scope="col">Son KM</th>
+                                        <th scope="col">Silinme Tarihi</th>
+                                        <th scope="col">Silen DB Kullanıcısı</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabloArsiv"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================================================================== -->
+            <!-- SEKME 4: TRANSACTION YÖNETİMİ (COMMIT / ROLLBACK TESTİ)          -->
+            <!-- ================================================================== -->
+            <div class="tab-pane fade" id="sekme-transaction" role="tabpanel" aria-labelledby="transaction-tab">
+                <div class="alert alert-secondary">
+                    <strong>Transaction Açıklaması:</strong> Aşağıdaki form tek bir veritabanı işlemi (<code>BEGIN</code>) içinde
+                    <strong>yeni rapor + 1. parça + 2. parça</strong> ekler ve aracın KM'sini günceller.
+                    Hepsi hatasız biterse <strong><code>COMMIT</code></strong> çalışır.
+                    <br>
+                    <em>Hata / ROLLBACK denemek için:</em> 2. parçayı 1. parçayla <strong>aynı seçin</strong> (UNIQUE hatası)
+                    veya Geliş KM'yi aracın mevcut KM'sinden <strong>düşük girin</strong> (KM Trigger hatası) — hiçbir kayıt eklenmez.
+                </div>
+
+                <div class="card shadow-sm mb-3">
+                    <div class="card-header bg-warning bg-opacity-25">
+                        <h2 class="h6 mb-0" id="formTxBaslik">Atomik Rapor + 2 Parça Kaydı</h2>
+                        <small class="text-muted">Endpoint: <code>POST /api/rapor-transaction</code></small>
+                    </div>
+                    <div class="card-body">
+                        <form id="formTransaction" aria-labelledby="formTxBaslik" method="post" action="/api/rapor-transaction">
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4">
+                                    <label for="txAracId">Araç *</label>
+                                    <select id="txAracId" class="form-select" required></select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="txPaketId">Paket *</label>
+                                    <select id="txPaketId" class="form-select" required></select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="txGelisKm">Geliş KM *</label>
+                                    <input type="number" id="txGelisKm" class="form-control" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="txTutar">Tutar (TL) *</label>
+                                    <input type="number" id="txTutar" class="form-control" step="0.01" required>
+                                </div>
+                            </div>
+
+                            <h3 class="h6 border-bottom pb-1">1. Parça İncelemesi</h3>
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4">
+                                    <label for="txParca1Id">Parça *</label>
+                                    <select id="txParca1Id" class="form-select form-select-sm" required></select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="txTeknisyen1Id">Usta *</label>
+                                    <select id="txTeknisyen1Id" class="form-select form-select-sm" required></select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="txDurum1">Durum *</label>
+                                    <select id="txDurum1" class="form-select form-select-sm" required>
+                                        <option value="Orijinal">Orijinal</option>
+                                        <option value="Boyali">Boyali</option>
+                                        <option value="Degisen">Degisen</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="txMikron1">Mikron *</label>
+                                    <input type="number" id="txMikron1" class="form-control form-control-sm" value="110" required>
+                                </div>
+                            </div>
+
+                            <h3 class="h6 border-bottom pb-1">2. Parça İncelemesi</h3>
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4">
+                                    <label for="txParca2Id">Parça *</label>
+                                    <select id="txParca2Id" class="form-select form-select-sm" required></select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="txTeknisyen2Id">Usta *</label>
+                                    <select id="txTeknisyen2Id" class="form-select form-select-sm" required></select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="txDurum2">Durum *</label>
+                                    <select id="txDurum2" class="form-select form-select-sm" required>
+                                        <option value="Orijinal">Orijinal</option>
+                                        <option value="Boyali">Boyali</option>
+                                        <option value="Degisen">Degisen</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="txMikron2">Mikron *</label>
+                                    <input type="number" id="txMikron2" class="form-control form-control-sm" value="105" required>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-warning w-100 fw-semibold">
+                                Transaction ile Kaydet (COMMIT / ROLLBACK)
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Transaction Adım Adım Sonuç Kutusu -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-white">
+                        <h3 class="h6 mb-0">Son Transaction Adımları</h3>
+                    </div>
+                    <div class="card-body">
+                        <ul id="txAdimListesi" class="list-group list-group-flush mb-0">
+                            <li class="list-group-item text-muted">Henüz test çalıştırılmadı.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Bootstrap Sekme Geçişleri için JS ve Kendi Sade Kodumuz -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
